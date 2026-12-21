@@ -4,11 +4,14 @@ import type { User } from 'firebase/auth';
 import { useAuth } from '@/AuthContext';
 import { SignInPage } from '@/SignInPage';
 import { AppHeader } from '@/AppHeader';
+import { TabBar, type Tab } from '@/TabBar';
 import { useCounters } from '@/useCounters';
 import { useFastWatches } from '@/useFastWatches';
+import { useBernoullis } from '@/useBernoullis';
 import { CounterHistory } from '@/CounterHistory';
 import * as Counters from '@/Counters';
 import * as FastWatches from '@/FastWatches';
+import * as Bernoullis from '@/Bernoullis';
 
 function App() {
     const { user, loading } = useAuth();
@@ -18,8 +21,6 @@ function App() {
 
     return <AppContent user={user} />;
 }
-
-type Tab = 'counters' | 'fastwatches';
 
 function useHistoryBack(active: boolean, onBack: () => void) {
     useEffect(() => {
@@ -35,11 +36,13 @@ function useHistoryBack(active: boolean, onBack: () => void) {
 function AppContent({ user }: { user: User }) {
     const counters = useCounters(user);
     const fastwatches = useFastWatches(user);
+    const bernoullis = useBernoullis(user);
     const [activeTab, setActiveTab] = useState<Tab>('counters');
     const [currentlySharingId, setCurrentlySharing] = useState<string | null>(null);
     const currentlySharing = { get: () => currentlySharingId, set: setCurrentlySharing };
     const [historyTarget, setHistoryTarget] = useState<Counters.HistoryTarget | null>(null);
     const [currentlySharingFwId, setCurrentlySharingFw] = useState<string | null>(null);
+    const [sharingBernoulliId, setSharingBernoulli] = useState<string | null>(null);
 
     useHistoryBack(historyTarget !== null, () => setHistoryTarget(null));
 
@@ -60,31 +63,14 @@ function AppContent({ user }: { user: User }) {
     return (
         <>
             <AppHeader user={user} />
-            {_TabBar(activeTab, setActiveTab)}
+            <TabBar activeTab={activeTab} setActiveTab={setActiveTab} />
             {activeTab === 'counters' &&
                 _CountersTab(counters, currentlySharing, setHistoryTarget, user)}
             {activeTab === 'fastwatches' &&
                 _FastWatchesTab(fastwatches, currentlySharingFwId, setCurrentlySharingFw)}
+            {activeTab === 'bernoullis' &&
+                _BernoullisTab(bernoullis, sharingBernoulliId, setSharingBernoulli)}
         </>
-    );
-}
-
-function _TabBar(activeTab: Tab, setActiveTab: (tab: Tab) => void) {
-    return (
-        <div className="tab-bar">
-            <button
-                className={`tab-button${activeTab === 'counters' ? ' active' : ''}`}
-                onClick={() => setActiveTab('counters')}
-            >
-                Counters
-            </button>
-            <button
-                className={`tab-button${activeTab === 'fastwatches' ? ' active' : ''}`}
-                onClick={() => setActiveTab('fastwatches')}
-            >
-                FastWatch
-            </button>
-        </div>
     );
 }
 
@@ -142,6 +128,21 @@ function _FastWatchesTab(
         (fw) => FastWatches.SharedItem(fw),
         '+ fastwatch',
         fastwatches.create
+    );
+}
+
+function _BernoullisTab(
+    bernoullis: ReturnType<typeof useBernoullis>,
+    currentlySharingId: string | null,
+    setCurrentlySharing: (id: string | null) => void
+) {
+    return _Tab(
+        bernoullis.own,
+        bernoullis.shared,
+        (b) => Bernoullis.Item(b, bernoullis, currentlySharingId, setCurrentlySharing),
+        (b) => Bernoullis.SharedItem(b),
+        '+ bernoulli',
+        bernoullis.create
     );
 }
 
