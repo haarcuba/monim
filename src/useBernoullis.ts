@@ -77,12 +77,15 @@ function _bernoulliActions(user: User, own: BernoulliData[]) {
         await Firestore.updateDoc(Firestore.doc(col, id), { name });
     }
 
-    async function recordAttempt(id: string, attempt: Attempt) {
+    async function _changeAttempts(id: string, attempt: Attempt, by: 1 | -1) {
         await Firestore.updateDoc(Firestore.doc(col, id), {
-            total: Firestore.increment(1),
-            successes: Firestore.increment(attempt === 'success' ? 1 : 0),
+            total: Firestore.increment(by),
+            successes: Firestore.increment(attempt === 'success' ? by : 0),
         });
     }
+
+    const recordAttempt = (id: string, attempt: Attempt) => _changeAttempts(id, attempt, 1);
+    const removeAttempt = (id: string, attempt: Attempt) => _changeAttempts(id, attempt, -1);
 
     function _shareRef(id: string, email: string) {
         return Firestore.doc(db, 'shares', email, 'bernoullis', id);
@@ -114,7 +117,7 @@ function _bernoulliActions(user: User, own: BernoulliData[]) {
         await batch.commit();
     }
 
-    return { create, rename, recordAttempt, share, unshare, destroy };
+    return { create, rename, recordAttempt, removeAttempt, share, unshare, destroy };
 }
 
 export function useBernoullis(user: User) {
