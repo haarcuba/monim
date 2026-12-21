@@ -12,6 +12,9 @@ export default defineConfig({
         globals: true,
         setupFiles: ['./tests/setup.ts'],
         fileParallelism: false,
+        // the Firestore emulator sometimes interleaves two messages on one stream, which breaks
+        // the client's connection (RESOURCE_EXHAUSTED: Received message larger than max)
+        retry: 2,
         include: ['tests/integration/**/*.{test,spec}.{ts,tsx,ts}'],
     },
 });

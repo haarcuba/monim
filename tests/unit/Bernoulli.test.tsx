@@ -58,6 +58,8 @@ describe('Bernoulli view-only mode (isOwner=false)', () => {
         for (const id of [
             'success-button',
             'failure-button',
+            'remove-success-button',
+            'remove-failure-button',
             'name-input',
             'share-button',
             'delete-button',
@@ -102,5 +104,30 @@ describe('Bernoulli name', () => {
         });
 
         expect(onRename).toHaveBeenCalledExactlyOnceWith('Free throws');
+    });
+});
+
+describe('Bernoulli corrections', () => {
+    it.each(['success', 'failure'])('removes a mistaken %s', (attempt) => {
+        const onRemoveAttempt = vi.fn();
+        reactTesting.render(
+            <Bernoulli
+                name="Free throws"
+                total={8}
+                successes={5}
+                onRemoveAttempt={onRemoveAttempt}
+            />
+        );
+        reactTesting.fireEvent.click(reactTesting.screen.getByTestId(`remove-${attempt}-button`));
+        expect(onRemoveAttempt).toHaveBeenCalledExactlyOnceWith(attempt);
+    });
+
+    it.each([
+        { attempt: 'success', other: 'failure', successes: 0 },
+        { attempt: 'failure', other: 'success', successes: 2 },
+    ])('cannot remove a $attempt when there are none', ({ attempt, other, successes }) => {
+        reactTesting.render(<Bernoulli name="Free throws" total={2} successes={successes} />);
+        expect(reactTesting.screen.getByTestId(`remove-${attempt}-button`)).toBeDisabled();
+        expect(reactTesting.screen.getByTestId(`remove-${other}-button`)).toBeEnabled();
     });
 });

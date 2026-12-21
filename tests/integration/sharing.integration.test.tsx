@@ -4,7 +4,7 @@ import ChildProcess from 'child_process';
 import Net from 'net';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import * as FireStore from 'firebase/firestore';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '@/App';
 
 let testEnv: RulesTestEnvironment;
@@ -71,7 +71,6 @@ beforeAll(async () => {
             port: EMULATOR_PORT,
         },
     });
-    userBDb = testEnv.authenticatedContext('user-b-uid', { email: USER_B_EMAIL }).firestore();
 }, 40_000);
 
 afterAll(async () => {
@@ -80,6 +79,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+    // a fresh client per test: a shared one keeps cached data and connection errors between tests
+    userBDb = testEnv.authenticatedContext('user-b-uid', { email: USER_B_EMAIL }).firestore();
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const adminDb = ctx.firestore();
         await FireStore.setDoc(
@@ -102,6 +103,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    cleanup(); // unsubscribe the app before its data is wiped
     await testEnv.clearFirestore();
 });
 
@@ -248,6 +250,45 @@ describe('Bernoulli', () => {
         fireEvent.click(screen.getByTestId('delete-button'));
         await expectSharedWithA([]);
         expect(screen.queryByText('Mine')).not.toBeInTheDocument();
+        unsubscribe();
+    });
+
+    it('owner can remove mistaken entries', async () => {
+        const ref = FireStore.doc(userBDb, 'users', 'user-b-uid', 'bernoullis', 'mine');
+        await FireStore.setDoc(ref, {
+            name: 'Mine',
+            total: 5,
+            successes: 3,
+            createdAt: FireStore.serverTimestamp(),
+        });
+        const expectCounts = (successes: string, failures: string) =>
+            waitFor(() => {
+                expect(screen.getByTestId('success-count')).toHaveTextContent(successes);
+                expect(screen.getByTestId('failure-count')).toHaveTextContent(failures);
+            });
+
+        render(<App />);
+        fireEvent.click(screen.getByText('Bernoulli'));
+        await screen.findByText('Mine');
+
+        fireEvent.click(screen.getByTestId('remove-success-button'));
+        await expectCounts('2', '2');
+        fireEvent.click(screen.getByTestId('remove-failure-button'));
+        await expectCounts('2', '1');
+
+        const otherDevice = testEnv
+            .authenticatedContext('user-b-uid', { email: USER_B_EMAIL })
+            .firestore();
+        const onServer = vi.fn();
+        const unsubscribe = FireStore.onSnapshot(
+            FireStore.doc(otherDevice, 'users', 'user-b-uid', 'bernoullis', 'mine'),
+            (snap) => onServer(snap.data())
+        );
+        await waitFor(() =>
+            expect(onServer).toHaveBeenLastCalledWith(
+                expect.objectContaining({ total: 3, successes: 2 })
+            )
+        );
         unsubscribe();
     });
 });

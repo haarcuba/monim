@@ -16,6 +16,7 @@ export function Item(
                 total={b.total}
                 successes={b.successes}
                 onAttempt={(attempt) => bernoullis.recordAttempt(b.id, attempt)}
+                onRemoveAttempt={(attempt) => bernoullis.removeAttempt(b.id, attempt)}
                 onRename={(name) => bernoullis.rename(b.id, name)}
                 onShare={() => setCurrentlySharing(b.id)}
                 onDelete={() => bernoullis.destroy(b.id)}

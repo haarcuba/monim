@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { useDebouncedCallback } from 'use-debounce';
 import * as CommonButtons from '@/CommonButtons';
 import { EditableName } from '@/EditableName';
-import { CheckIcon, CrossIcon } from '@/Icons';
+import { CheckIcon, CrossIcon, MinusIcon } from '@/Icons';
 
 export type Attempt = 'success' | 'failure';
 
@@ -12,6 +13,7 @@ export interface Props {
     isOwner?: boolean;
     sharedBy?: string;
     onAttempt?: (attempt: Attempt) => void;
+    onRemoveAttempt?: (attempt: Attempt) => void;
     onRename?: (name: string) => void;
     onShare?: () => void;
     onDelete?: () => void;
@@ -25,6 +27,7 @@ export function Bernoulli({
     isOwner = true,
     sharedBy,
     onAttempt,
+    onRemoveAttempt,
     onRename,
     onShare,
     onDelete,
@@ -44,7 +47,12 @@ export function Bernoulli({
             )}
             {name !== '' && (
                 <>
-                    {_Statistics(total, successes)}
+                    {_Statistics(
+                        total,
+                        successes,
+                        (attempt, count) =>
+                            isOwner && _RemoveButton(attempt, count, onRemoveAttempt)
+                    )}
                     {isOwner && _AttemptButtons(onAttempt)}
                     <div className="counter-actions">
                         {isOwner && CommonButtons.ShareDelete(onShare, onDelete)}
@@ -83,7 +91,30 @@ function _AttemptButtons(onAttempt?: (attempt: Attempt) => void) {
     );
 }
 
-function _Statistics(total: number, successes: number) {
+function _RemoveButton(
+    attempt: Attempt,
+    count: number,
+    onRemoveAttempt?: (attempt: Attempt) => void
+) {
+    return (
+        <button
+            data-testid={`remove-${attempt}-button`}
+            className="btn-ghost btn-icon"
+            aria-label={`Remove one ${attempt}`}
+            disabled={count === 0}
+            title={`Remove one ${attempt}`}
+            onClick={() => onRemoveAttempt?.(attempt)}
+        >
+            <MinusIcon />
+        </button>
+    );
+}
+
+function _Statistics(
+    total: number,
+    successes: number,
+    removeButton: (attempt: Attempt, count: number) => ReactNode
+) {
     const failures = total - successes;
     return (
         <div className="bernoulli-stats">
@@ -94,11 +125,13 @@ function _Statistics(total: number, successes: number) {
                 <span className="bernoulli-label">Successes</span>
                 <span data-testid="success-count">{successes}</span>
                 <span data-testid="success-rate">{_rate(successes, total)}</span>
+                {removeButton('success', successes)}
             </div>
             <small className="bernoulli-failures">
                 <span className="bernoulli-label">Failures</span>
                 <span data-testid="failure-count">{failures}</span>
                 <span data-testid="failure-rate">{_rate(failures, total)}</span>
+                {removeButton('failure', failures)}
             </small>
         </div>
     );
