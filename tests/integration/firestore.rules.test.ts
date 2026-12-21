@@ -281,3 +281,53 @@ describe('/shares/{email}/counters/{counterId}', () => {
         );
     });
 });
+
+describe('/users/{userId}/bernoullis/{bernoulliId}', () => {
+    const bernoulli = { name: 'Penalties', total: 4, successes: 3, createdAt: null };
+
+    function bernoulliRef(db: ReturnType<typeof ownerDb>) {
+        return doc(db, 'users', 'owner-uid', 'bernoullis', 'bernoulli-1');
+    }
+
+    beforeEach(async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), 'users', 'owner-uid', 'bernoullis', 'bernoulli-1'), {
+                ...bernoulli,
+                sharedWith: ['shared@example.com'],
+            });
+        });
+    });
+
+    it('owner can read and write', async () => {
+        await assertSucceeds(getDoc(bernoulliRef(ownerDb())));
+        await assertSucceeds(updateDoc(bernoulliRef(ownerDb()), { total: 5 }));
+    });
+
+    it('shared user can read but not write', async () => {
+        await assertSucceeds(getDoc(bernoulliRef(sharedUserDb())));
+        await assertFails(updateDoc(bernoulliRef(sharedUserDb()), { total: 5 }));
+    });
+
+    it.each([
+        { who: 'non-shared user', db: otherUserDb },
+        { who: 'unauthenticated user', db: unauthDb },
+    ])('$who can neither read nor write', async ({ db }) => {
+        await assertFails(getDoc(bernoulliRef(db())));
+        await assertFails(updateDoc(bernoulliRef(db()), { total: 5 }));
+    });
+});
+
+describe('/shares/{email}/bernoullis/{bernoulliId}', () => {
+    function shareRef(db: ReturnType<typeof ownerDb>) {
+        return doc(db, 'shares', 'shared@example.com', 'bernoullis', 'bernoulli-1');
+    }
+
+    it('owner can create and delete, only the recipient can read', async () => {
+        await assertFails(setDoc(shareRef(otherUserDb()), { ownerUid: 'owner-uid' }));
+        await assertSucceeds(setDoc(shareRef(ownerDb()), { ownerUid: 'owner-uid' }));
+        await assertSucceeds(getDoc(shareRef(sharedUserDb())));
+        await assertFails(getDoc(shareRef(otherUserDb())));
+        await assertFails(deleteDoc(shareRef(otherUserDb())));
+        await assertSucceeds(deleteDoc(shareRef(ownerDb())));
+    });
+});

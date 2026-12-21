@@ -116,6 +116,30 @@ button svg {
     background: rgba(224, 82, 82, 0.08);
 }
 
+.btn-success,
+.btn-failure {
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 10px 24px;
+}
+.btn-success {
+    color: #2ea84a;
+}
+.btn-success:hover {
+    background: rgba(46, 168, 74, 0.12);
+}
+.btn-failure {
+    color: #e05252;
+}
+.btn-failure:hover {
+    background: rgba(224, 82, 82, 0.12);
+}
+.btn-success svg,
+.btn-failure svg {
+    width: 24px;
+    height: 24px;
+}
+
 /* ── Add counter button ──────────────────────────────────────── */
 .add-counter-btn {
     margin-top: 4px;
@@ -209,6 +233,50 @@ button svg {
     min-width: 64px;
     text-align: center;
     letter-spacing: -0.5px;
+}
+
+/* ── Bernoulli counter ───────────────────────────────────────── */
+.bernoulli-name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-h);
+    line-height: 1.3;
+}
+
+.bernoulli-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+.bernoulli-successes,
+.bernoulli-failures {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
+}
+
+.bernoulli-successes {
+    font-family: var(--mono);
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #2ea84a;
+}
+
+.bernoulli-failures {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: #e05252;
+}
+
+.bernoulli-label {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 400;
 }
 
 /* ── Action buttons row (share / delete / history) ───────────── */

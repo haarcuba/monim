@@ -4,7 +4,7 @@ import ChildProcess from 'child_process';
 import Net from 'net';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import * as FireStore from 'firebase/firestore';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '@/App';
 
 let testEnv: RulesTestEnvironment;
@@ -143,5 +143,111 @@ describe('counter sharing', () => {
         await waitFor(() => {
             expect(screen.queryByText('Apples')).not.toBeInTheDocument();
         });
+    });
+});
+
+describe('Bernoulli', () => {
+    it('owner creates one and records attempts', async () => {
+        render(<App />);
+        fireEvent.click(screen.getByText('Bernoulli'));
+        fireEvent.click(screen.getByText('+ bernoulli'));
+
+        const nameInput = await screen.findByTestId('name-input');
+        fireEvent.change(nameInput, { target: { value: 'Free throws' } });
+        fireEvent.keyDown(nameInput, { key: 'Enter' });
+
+        fireEvent.click(await screen.findByTestId('success-button'));
+        fireEvent.click(screen.getByTestId('success-button'));
+        fireEvent.click(screen.getByTestId('failure-button'));
+
+        await waitFor(() => expect(screen.getByTestId('total')).toHaveTextContent('3'));
+        expect(screen.getByTestId('success-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('failure-count')).toHaveTextContent('1');
+
+        // read through a separate client, so this passes only if the data reached the server
+        const otherDevice = testEnv
+            .authenticatedContext('user-b-uid', { email: USER_B_EMAIL })
+            .firestore();
+        const onServer = vi.fn();
+        const unsubscribe = FireStore.onSnapshot(
+            FireStore.collection(otherDevice, 'users', 'user-b-uid', 'bernoullis'),
+            (snap) => onServer(snap.docs.map((d) => d.data()))
+        );
+        await waitFor(() =>
+            expect(onServer).toHaveBeenLastCalledWith([
+                expect.objectContaining({
+                    name: 'Free throws',
+                    total: 3,
+                    successes: 2,
+                }),
+            ])
+        );
+        unsubscribe();
+    });
+
+    it('user B sees a shared one, read-only and live, until user A revokes it', async () => {
+        const aDb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL }).firestore();
+        const ref = FireStore.doc(aDb, 'users', USER_A_UID, 'bernoullis', 'b1');
+        const shareRef = FireStore.doc(aDb, 'shares', USER_B_EMAIL, 'bernoullis', 'b1');
+        await FireStore.setDoc(ref, {
+            name: 'Penalties',
+            total: 4,
+            successes: 3,
+            createdAt: null,
+            sharedWith: [USER_B_EMAIL],
+        });
+        await FireStore.setDoc(shareRef, { ownerUid: USER_A_UID, ownerEmail: USER_A_EMAIL });
+
+        render(<App />);
+        fireEvent.click(screen.getByText('Bernoulli'));
+        expect(await screen.findByText('Penalties')).toBeInTheDocument();
+        expect(screen.getByTestId('shared-by')).toHaveTextContent(USER_A_EMAIL);
+        expect(screen.getByTestId('success-rate')).toHaveTextContent('75.0%');
+        expect(screen.queryByTestId('success-button')).not.toBeInTheDocument();
+
+        await FireStore.updateDoc(ref, { total: 5 });
+        await waitFor(() => expect(screen.getByTestId('success-rate')).toHaveTextContent('60.0%'));
+
+        await FireStore.deleteDoc(shareRef);
+        await waitFor(() => expect(screen.queryByText('Penalties')).not.toBeInTheDocument());
+    });
+
+    it('owner can share, revoke, and delete; deleting also removes the share', async () => {
+        await FireStore.setDoc(
+            FireStore.doc(userBDb, 'users', 'user-b-uid', 'bernoullis', 'mine'),
+            { name: 'Mine', total: 2, successes: 1, createdAt: FireStore.serverTimestamp() }
+        );
+        const aDb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL }).firestore();
+        const sharedWithA = vi.fn();
+        const unsubscribe = FireStore.onSnapshot(
+            FireStore.collection(aDb, 'shares', USER_A_EMAIL, 'bernoullis'),
+            (snap) => sharedWithA(snap.docs.map((d) => d.id))
+        );
+        const expectSharedWithA = (ids: string[]) =>
+            waitFor(() => expect(sharedWithA).toHaveBeenLastCalledWith(ids));
+        const share = () => {
+            fireEvent.click(screen.getByTestId('share-button'));
+            const input = screen.getByTestId('share-email-input');
+            fireEvent.change(input, { target: { value: USER_A_EMAIL } });
+            fireEvent.click(screen.getByTestId('share-submit'));
+        };
+
+        render(<App />);
+        fireEvent.click(screen.getByText('Bernoulli'));
+        await screen.findByText('Mine');
+
+        share();
+        await expectSharedWithA(['mine']);
+
+        fireEvent.click(screen.getByTestId('share-button'));
+        fireEvent.click(await screen.findByText('Revoke'));
+        await expectSharedWithA([]);
+
+        share();
+        await expectSharedWithA(['mine']);
+        fireEvent.click(screen.getByTestId('delete-button'));
+        await expectSharedWithA([]);
+        expect(screen.queryByText('Mine')).not.toBeInTheDocument();
+        unsubscribe();
     });
 });
