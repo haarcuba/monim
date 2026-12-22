@@ -1,4 +1,4 @@
-export type Tab = 'counters' | 'fastwatches' | 'bernoullis';
+export type Tab = 'counters' | 'fastwatches' | 'bernoullis' | 'onoffswitches';
 
 interface Props {
     activeTab: Tab;
@@ -9,6 +9,7 @@ const TABS: [tab: Tab, label: string][] = [
     ['counters', 'Counters'],
     ['fastwatches', 'FastWatch'],
     ['bernoullis', 'Bernoulli'],
+    ['onoffswitches', 'ON/OFF'],
 ];
 
 export function TabBar({ activeTab, setActiveTab }: Props) {

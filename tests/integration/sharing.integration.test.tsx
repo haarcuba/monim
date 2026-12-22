@@ -292,3 +292,104 @@ describe('Bernoulli', () => {
         unsubscribe();
     });
 });
+
+describe('OnOffSwitch', () => {
+    it('owner creates one and switches it', async () => {
+        render(<App />);
+        fireEvent.click(screen.getByText('ON/OFF'));
+        fireEvent.click(screen.getByText('+ on/off'));
+
+        const nameInput = await screen.findByTestId('name-input');
+        fireEvent.change(nameInput, { target: { value: 'Lamp' } });
+        fireEvent.keyDown(nameInput, { key: 'Enter' });
+
+        const button = await screen.findByTestId('switch-button');
+        expect(button).toHaveTextContent('OFF');
+        fireEvent.click(button);
+        await waitFor(() => expect(button).toHaveTextContent('ON'));
+
+        // read through a separate client, so this passes only if the data reached the server
+        const otherDevice = testEnv
+            .authenticatedContext('user-b-uid', { email: USER_B_EMAIL })
+            .firestore();
+        const onServer = vi.fn();
+        const unsubscribe = FireStore.onSnapshot(
+            FireStore.collection(otherDevice, 'users', 'user-b-uid', 'onoffswitches'),
+            (snap) => onServer(snap.docs.map((d) => d.data()))
+        );
+        await waitFor(() =>
+            expect(onServer).toHaveBeenLastCalledWith([
+                expect.objectContaining({ name: 'Lamp', state: 'on' }),
+            ])
+        );
+        unsubscribe();
+
+        fireEvent.click(button);
+        await waitFor(() => expect(button).toHaveTextContent('OFF'));
+    });
+
+    it('user B sees a shared one, read-only and live, until user A revokes it', async () => {
+        const aDb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL }).firestore();
+        const ref = FireStore.doc(aDb, 'users', USER_A_UID, 'onoffswitches', 's1');
+        const shareRef = FireStore.doc(aDb, 'shares', USER_B_EMAIL, 'onoffswitches', 's1');
+        await FireStore.setDoc(ref, {
+            name: 'Porch light',
+            state: 'off',
+            createdAt: null,
+            sharedWith: [USER_B_EMAIL],
+        });
+        await FireStore.setDoc(shareRef, { ownerUid: USER_A_UID, ownerEmail: USER_A_EMAIL });
+
+        render(<App />);
+        fireEvent.click(screen.getByText('ON/OFF'));
+        expect(await screen.findByText('Porch light')).toBeInTheDocument();
+        expect(screen.getByTestId('shared-by')).toHaveTextContent(USER_A_EMAIL);
+        const button = screen.getByTestId('switch-button');
+        expect(button).toBeDisabled();
+
+        await FireStore.updateDoc(ref, { state: 'on' });
+        await waitFor(() => expect(button).toHaveTextContent('ON'));
+
+        await FireStore.deleteDoc(shareRef);
+        await waitFor(() => expect(screen.queryByText('Porch light')).not.toBeInTheDocument());
+    });
+
+    it('owner can share, revoke, and delete; deleting also removes the share', async () => {
+        await FireStore.setDoc(
+            FireStore.doc(userBDb, 'users', 'user-b-uid', 'onoffswitches', 'mine'),
+            { name: 'Mine', state: 'off', createdAt: FireStore.serverTimestamp() }
+        );
+        const aDb = testEnv.authenticatedContext(USER_A_UID, { email: USER_A_EMAIL }).firestore();
+        const sharedWithA = vi.fn();
+        const unsubscribe = FireStore.onSnapshot(
+            FireStore.collection(aDb, 'shares', USER_A_EMAIL, 'onoffswitches'),
+            (snap) => sharedWithA(snap.docs.map((d) => d.id))
+        );
+        const expectSharedWithA = (ids: string[]) =>
+            waitFor(() => expect(sharedWithA).toHaveBeenLastCalledWith(ids));
+        const share = () => {
+            fireEvent.click(screen.getByTestId('share-button'));
+            const input = screen.getByTestId('share-email-input');
+            fireEvent.change(input, { target: { value: USER_A_EMAIL } });
+            fireEvent.click(screen.getByTestId('share-submit'));
+        };
+
+        render(<App />);
+        fireEvent.click(screen.getByText('ON/OFF'));
+        await screen.findByText('Mine');
+
+        share();
+        await expectSharedWithA(['mine']);
+
+        fireEvent.click(screen.getByTestId('share-button'));
+        fireEvent.click(await screen.findByText('Revoke'));
+        await expectSharedWithA([]);
+
+        share();
+        await expectSharedWithA(['mine']);
+        fireEvent.click(screen.getByTestId('delete-button'));
+        await expectSharedWithA([]);
+        expect(screen.queryByText('Mine')).not.toBeInTheDocument();
+        unsubscribe();
+    });
+});
