@@ -236,7 +236,8 @@ button svg {
 }
 
 /* ── Bernoulli counter ───────────────────────────────────────── */
-.bernoulli-name {
+.bernoulli-name,
+.onoffswitch-name {
     font-size: 1.05rem;
     font-weight: 600;
     color: var(--text-h);
@@ -286,6 +287,39 @@ button svg {
     font-family: var(--sans);
     font-size: 0.8rem;
     font-weight: 400;
+}
+
+/* ── ON/OFF switch ───────────────────────────────────────────── */
+.onoffswitch {
+    width: 100%;
+    min-height: 120px;
+    border-radius: 14px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border: 2px solid transparent;
+    transition:
+        background 0.2s,
+        color 0.2s;
+}
+
+.onoffswitch-on {
+    background: #1f8a3b;
+    color: #fff;
+}
+
+.onoffswitch-off {
+    background: #c93030;
+    color: #fff;
+}
+
+.onoffswitch:not(:disabled):hover {
+    border-color: var(--text-h);
+}
+
+.onoffswitch:disabled {
+    cursor: default;
 }
 
 /* ── Action buttons row (share / delete / history) ───────────── */
